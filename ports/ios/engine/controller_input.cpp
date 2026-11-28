@@ -161,19 +161,6 @@ void LoadLayout() {
         if (commands[button])
             Com_Printf(CON_CHANNEL_SYSTEM, "Controller: %s -> %s\n", fallbackLabels[button], commands[button]);
 }
-
-void KisakApple_SetButtonConfig(const char *name)
-{
-    if (name && *name)
-        Dvar_SetString(buttonConfig, name);
-}
-
-const char *KisakApple_ControllerCommandForButton(int button)
-{
-    if (button < 0 || button >= Count)
-        return "";
-    return commands[button] ? commands[button] : "";
-}
 const char *fallbackLabels[] = {
     "A", "B", "X", "Y", "LB", "RB", "LT", "RT", "LS", "RS", "START", "BACK", "D-Pad Up", "D-Pad Down", "D-Pad Left", "D-Pad Right"
 };
@@ -377,6 +364,21 @@ void KisakApple_ControllerRegisterDvars() {
                                               "Right stick deflection treated as full");
 }
 int KisakApple_ControllerTouchContext() { return touchContext.load(std::memory_order_relaxed); }
+
+// Editor support (global scope: these are called from the touch editor in the
+// app target, so they must not live inside the anonymous namespace above).
+void KisakApple_SetButtonConfig(const char *name)
+{
+    if (name && *name)
+        Dvar_SetString(buttonConfig, name);
+}
+
+const char *KisakApple_ControllerCommandForButton(int button)
+{
+    if (button < 0 || button >= kisak::controller::Count)
+        return "";
+    return commands[button] ? commands[button] : "";
+}
 
 void KisakApple_ControllerFrame() {
     bool fullscreenMovie = R_Cinematic_IsStarted() && InMenu();
