@@ -4,6 +4,7 @@
 #import "touch_editor.h"
 #import "touch_controls.h"
 #import "touch_layout.h"
+#include <math.h>
 #include "../engine/controller_input.h"
 
 static UIButton *EditorButton(NSString *title, id target, SEL action) {
@@ -32,6 +33,8 @@ static UILabel *EditorLabel(NSString *text, CGFloat size, UIFontWeight weight) {
     KISTouchControls *_preview;
     UILabel *_selectedLabel;
     UISlider *_sizeSlider;
+    UILabel *_clarityTitle;
+    UISlider *_claritySlider;
     UIButton *_actionButton;
     UIButton *_doneButton;
     NSInteger _selected;
@@ -96,6 +99,16 @@ static UILabel *EditorLabel(NSString *text, CGFloat size, UIFontWeight weight) {
     _sizeSlider.enabled = NO;
     [_sizeSlider addTarget:self action:@selector(sizeChanged:) forControlEvents:UIControlEventValueChanged];
 
+    // Button clarity: fades every button (fill, border, labels, knob, gear)
+    // together so they get out of the way of the game. 100% is today's look.
+    _clarityTitle = EditorLabel(@"Button clarity", 13, UIFontWeightMedium);
+    _claritySlider = [UISlider new];
+    _claritySlider.minimumValue = 0.1f;
+    _claritySlider.maximumValue = 1.0f;
+    _claritySlider.value = KISTouchClarityLoad();
+    [_claritySlider addTarget:self action:@selector(clarityChanged:) forControlEvents:UIControlEventValueChanged];
+    [self updateClarityTitle];
+
     _actionButton = EditorButton(@"Change action…", self, @selector(changeAction:));
     _actionButton.enabled = NO;
     UIButton *resetLayout = EditorButton(@"Reset layout", self, @selector(resetLayout:));
@@ -103,8 +116,8 @@ static UILabel *EditorLabel(NSString *text, CGFloat size, UIFontWeight weight) {
     _doneButton = EditorButton(@"Done", self, @selector(done:));
 
     UIStackView *rows = [[UIStackView alloc] initWithArrangedSubviews:@[
-        _selectedLabel, sizeTitle, _sizeSlider, _actionButton,
-        resetLayout, resetBindings, _doneButton]];
+        _selectedLabel, sizeTitle, _sizeSlider, _clarityTitle, _claritySlider,
+        _actionButton, resetLayout, resetBindings, _doneButton]];
     rows.axis = UILayoutConstraintAxisVertical;
     rows.spacing = 10;
     rows.translatesAutoresizingMaskIntoConstraints = NO;
@@ -167,6 +180,21 @@ static UILabel *EditorLabel(NSString *text, CGFloat size, UIFontWeight weight) {
     [_preview setSelectedControlSize:sender.value];
 }
 
+- (void)updateClarityTitle {
+    _clarityTitle.text = [NSString stringWithFormat:@"Button clarity — %d%%",
+        (int)lroundf(_claritySlider.value * 100)];
+}
+
+- (void)clarityChanged:(UISlider *)sender {
+    const float clarity = sender.value;
+    [self updateClarityTitle];
+    KISTouchClaritySave(clarity);
+    // Live preview in the editor, and the real overlay behind this screen
+    // (it reloads layout + clarity on the notification).
+    [_preview setClarity:clarity];
+    [NSNotificationCenter.defaultCenter postNotificationName:KISTouchLayoutDidChangeNotification object:nil];
+}
+
 - (void)changeAction:(UIButton *)sender {
     (void)sender;
     if (_selected < 0) return;
@@ -227,6 +255,7 @@ static UILabel *EditorLabel(NSString *text, CGFloat size, UIFontWeight weight) {
     kisak::touch::Control items[kisak::touch::count];
     [_preview getLayout:items count:kisak::touch::count];
     KISTouchLayoutSave(items, kisak::touch::count);
+    KISTouchClaritySave(_claritySlider.value);
     [NSNotificationCenter.defaultCenter postNotificationName:KISTouchLayoutDidChangeNotification object:nil];
     [self dismissViewControllerAnimated:YES completion:nil];
 }

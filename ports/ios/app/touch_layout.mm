@@ -4,6 +4,25 @@
 
 NSString *const KISTouchLayoutDidChangeNotification = @"KISTouchLayoutDidChangeNotification";
 static NSString *const kLayoutKey = @"KISTouchLayoutV1";
+static NSString *const kClarityKey = @"KISTouchClarityV1";
+
+float KISTouchClarityLoad(void) {
+    NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+    if (![defaults objectForKey:kClarityKey]) return 1.0f;
+    const double value = [defaults doubleForKey:kClarityKey];
+    if (!isfinite(value)) return 1.0f;
+    return (float)fmin(1.0, fmax(0.1, value));
+}
+
+void KISTouchClaritySave(float clarity) {
+    if (!isfinite(clarity)) clarity = 1.0f;
+    clarity = fminf(1.0f, fmaxf(0.1f, clarity));
+    [NSUserDefaults.standardUserDefaults setDouble:clarity forKey:kClarityKey];
+}
+
+void KISTouchClarityReset(void) {
+    [NSUserDefaults.standardUserDefaults removeObjectForKey:kClarityKey];
+}
 
 static BOOL ValidRect(double x, double y, double w, double h) {
     return isfinite(x) && isfinite(y) && isfinite(w) && isfinite(h) &&

@@ -11,6 +11,14 @@
 
 extern NSString *const KISTouchLayoutDidChangeNotification;
 
+// Button clarity (0.1–1.0): scales every touch-overlay alpha (shell fill and
+// border, labels, move-stick arrows and knob, gear button). Saved in
+// NSUserDefaults under KISTouchClarityV1. Absent or invalid data means 1.0,
+// which reproduces today's fixed alphas exactly.
+float KISTouchClarityLoad(void);
+void KISTouchClaritySave(float clarity);
+void KISTouchClarityReset(void);
+
 // Copies the saved layout into out (starting from the stock table). Returns
 // NO when nothing valid is saved; the caller then keeps the defaults.
 BOOL KISTouchLayoutLoad(kisak::touch::Control *out, size_t count);

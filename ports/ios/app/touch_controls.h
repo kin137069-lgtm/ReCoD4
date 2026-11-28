@@ -21,5 +21,9 @@
 - (void)getLayout:(kisak::touch::Control *)out count:(size_t)n;
 - (void)setSelectedControlSize:(float)factor;
 - (void)applySavedLayout;
+// Button clarity (0.1–1.0): scales every overlay alpha. 1.0 reproduces the
+// stock look exactly. Setting it repaints the overlay immediately.
+- (void)setClarity:(float)clarity;
+- (float)clarity;
 - (void)refreshFrames;
 @end

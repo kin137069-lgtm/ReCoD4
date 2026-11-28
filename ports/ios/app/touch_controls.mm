@@ -4,6 +4,7 @@
 #import "touch_controls.h"
 #import "touch_layout.h"
 #import <QuartzCore/QuartzCore.h>
+#include <math.h>
 #include "../input/TouchControls.h"
 
 @implementation KISTouchControls {
@@ -11,6 +12,7 @@
     NSMutableArray<UIView *> *_shells;
     UIView *_knob;
     UIButton *_editButton;
+    CGFloat _clarity;
     BOOL _available;
     BOOL _editing;
     BOOL _showsEditButton;
@@ -19,6 +21,7 @@
 - (instancetype)initWithFrame:(CGRect)frame {
     if (!(self=[super initWithFrame:frame])) return nil;
     self.multipleTouchEnabled=YES;
+    _clarity=KISTouchClarityLoad();
     self.backgroundColor=UIColor.clearColor;
     self.autoresizingMask=UIViewAutoresizingFlexibleWidth|UIViewAutoresizingFlexibleHeight;
     _showsEditButton=YES;
@@ -27,12 +30,12 @@
         UIView *shell=[UIView new];
         shell.userInteractionEnabled=NO;
         shell.layer.borderWidth=1.5;
-        shell.layer.borderColor=[UIColor colorWithWhite:1 alpha:control.button<0?.38:.32].CGColor;
-        shell.backgroundColor=[UIColor colorWithWhite:1 alpha:control.button<0?.10:.08];
+        shell.layer.borderColor=[UIColor colorWithWhite:1 alpha:(control.button<0?.38:.32)*_clarity].CGColor;
+        shell.backgroundColor=[UIColor colorWithWhite:1 alpha:(control.button<0?.10:.08)*_clarity];
         UILabel *label=[UILabel new];
         label.text=[NSString stringWithUTF8String:control.label];
         label.font=[UIFont systemFontOfSize:12 weight:UIFontWeightSemibold];
-        label.textColor=[UIColor colorWithWhite:1 alpha:.92];
+        label.textColor=[UIColor colorWithWhite:1 alpha:.92*_clarity];
         label.textAlignment=NSTextAlignmentCenter;
         label.adjustsFontSizeToFitWidth=YES;
         label.minimumScaleFactor=.6;
@@ -42,23 +45,23 @@
             NSArray *symbols=@[@"chevron.up",@"chevron.down",@"chevron.left",@"chevron.right"];
             for (NSUInteger n=0;n<4;++n) {
                 UIImageView *arrow=[[UIImageView alloc] initWithImage:[UIImage systemImageNamed:symbols[n]]];
-                arrow.tintColor=UIColor.whiteColor;arrow.alpha=.85;arrow.tag=101+n;
+                arrow.tintColor=UIColor.whiteColor;arrow.alpha=.85*_clarity;arrow.tag=101+n;
                 arrow.contentMode=UIViewContentModeCenter;[shell addSubview:arrow];
             }
         }
         [_shells addObject:shell];[self addSubview:shell];
     }
     _knob=[UIView new];_knob.userInteractionEnabled=NO;
-    _knob.backgroundColor=[UIColor colorWithWhite:1 alpha:.18];
+    _knob.backgroundColor=[UIColor colorWithWhite:1 alpha:.18*_clarity];
     _knob.layer.borderWidth=1.5;
-    _knob.layer.borderColor=[UIColor colorWithWhite:1 alpha:.72].CGColor;
+    _knob.layer.borderColor=[UIColor colorWithWhite:1 alpha:.72*_clarity].CGColor;
     [self addSubview:_knob];self.hidden=YES;
     // Gear button: opens the in-app controls editor. Top-left is free of
     // game buttons; as a subview it wins hit-testing over the look zone.
     _editButton=[UIButton buttonWithType:UIButtonTypeSystem];
     [_editButton setImage:[UIImage systemImageNamed:@"gearshape"] forState:UIControlStateNormal];
-    _editButton.tintColor=[UIColor colorWithWhite:1 alpha:.75];
-    _editButton.backgroundColor=[UIColor colorWithWhite:0 alpha:.20];
+    _editButton.tintColor=[UIColor colorWithWhite:1 alpha:.75*_clarity];
+    _editButton.backgroundColor=[UIColor colorWithWhite:0 alpha:.20*_clarity];
     _editButton.accessibilityLabel=@"Edit controls";
     [_editButton addTarget:self action:@selector(editTapped) forControlEvents:UIControlEventTouchUpInside];
     [self addSubview:_editButton];
@@ -87,6 +90,14 @@
     [self setNeedsLayout];
 }
 - (BOOL)showsEditButton { return _showsEditButton; }
+- (void)setClarity:(float)clarity {
+    if (!isfinite(clarity)) clarity=1.0f;
+    clarity=fminf(1.0f,fmaxf(0.1f,clarity));
+    if (clarity==_clarity) return;
+    _clarity=clarity;
+    [self refreshVisuals];
+}
+- (float)clarity { return (float)_clarity; }
 - (NSInteger)selectedControl { return _input.Selected(); }
 - (void)setLayout:(const kisak::touch::Control *)items count:(size_t)n {
     _input.SetLayout(items,n);
@@ -106,10 +117,12 @@
     [self refreshFrames];
 }
 - (void)applySavedLayout {
+    _clarity=KISTouchClarityLoad();
     kisak::touch::Control items[kisak::touch::count];
     KISTouchLayoutLoad(items,kisak::touch::count);
     _input.SetLayout(items,kisak::touch::count);
     [self refreshFrames];
+    [self refreshVisuals];
 }
 - (void)refreshFrames {
     CGRect area=UIEdgeInsetsInsetRect(self.bounds,self.safeAreaInsets);
@@ -159,9 +172,21 @@
         UIView *shell=_shells[i];const auto &control=kisak::touch::controls[i];
         shell.hidden=_context!=1 && !kisak::touch::MenuControl(i);
         const BOOL pressed=control.button>=0 && _input.Pressed(control.button,now);
-        shell.backgroundColor=[UIColor colorWithWhite:1 alpha:pressed?.23:(i==0?.10:.08)];
-        shell.layer.borderColor=[UIColor colorWithWhite:1 alpha:pressed?.78:(i==0?.38:.32)].CGColor;
+        // Pressed alphas scale by the same factor, so a pressed button stays
+        // visibly distinct from an unpressed one at any clarity.
+        shell.backgroundColor=[UIColor colorWithWhite:1 alpha:(pressed?.23:(i==0?.10:.08))*_clarity];
+        shell.layer.borderColor=[UIColor colorWithWhite:1 alpha:(pressed?.78:(i==0?.38:.32))*_clarity].CGColor;
+        UILabel *label = (UILabel *)[shell viewWithTag:100];
+        label.textColor=[UIColor colorWithWhite:1 alpha:.92*_clarity];
+        if (i==0) for (NSUInteger n=0;n<4;++n) {
+            UIView *arrow=[shell viewWithTag:101+n];
+            arrow.alpha=.85*_clarity;
+        }
     }
+    _knob.backgroundColor=[UIColor colorWithWhite:1 alpha:.18*_clarity];
+    _knob.layer.borderColor=[UIColor colorWithWhite:1 alpha:.72*_clarity].CGColor;
+    _editButton.tintColor=[UIColor colorWithWhite:1 alpha:.75*_clarity];
+    _editButton.backgroundColor=[UIColor colorWithWhite:0 alpha:.20*_clarity];
     const auto frame=_input.Frame(0);const auto center=frame.Center();const auto move=_input.MoveKnob();
     const CGFloat side=frame.w*.30f;
     _knob.frame=CGRectMake(center.x+move.x-side*.5f,center.y+move.y-side*.5f,side,side);
