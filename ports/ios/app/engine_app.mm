@@ -13,6 +13,7 @@
 #import <GameController/GameController.h>
 #include "../engine/controller_input.h"
 #import "touch_controls.h"
+#import "touch_editor.h"
 #import "client_patch.h"
 
 // Com_Printf, so controller diagnostics land in the console log (stderr is not captured here).
@@ -433,6 +434,8 @@ static void *KISEngineThreadMain(void *argument)
         _controllerInput.touchControls=_touchControls;
         __weak KISControllerInput *input=_controllerInput;
         _touchControls.inputChanged=^{ [input publish]; };
+        __weak KISEngineViewController *editorWeakSelf=self;
+        _touchControls.editRequested=^{ [editorWeakSelf presentTouchEditor]; };
         [_controllerInput start];
         // The engine draws into this view now; the label would cover the menu.
         _status.hidden = YES;
@@ -491,6 +494,18 @@ static void *KISEngineThreadMain(void *argument)
 {
     _engineView.wantsKeyboard = !_engineView.wantsKeyboard;
     fprintf(stderr, "Keyboard: toggled %s by two-finger tap\n", _engineView.wantsKeyboard ? "on" : "off");
+}
+
+// In-app touch controls editor: drag buttons to move them, resize them and
+// rebind their actions. The game keeps running behind the editor; the live
+// overlay ignores touches while this screen is up (it is covered by the
+// modal) and reloads the saved layout when the editor closes.
+- (void)presentTouchEditor
+{
+    [_touchControls cancelInputs];
+    KISTouchEditorViewController *editor = [KISTouchEditorViewController new];
+    editor.modalPresentationStyle = UIModalPresentationFullScreen;
+    [self presentViewController:editor animated:YES completion:nil];
 }
 
 - (BOOL)prefersStatusBarHidden { return YES; }

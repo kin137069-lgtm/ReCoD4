@@ -177,7 +177,7 @@ set_target_properties(KisakCOD-iOS PROPERTIES
 # Shared native touch overlay for both standalone and combined engine shells.
 foreach(app_target KisakCOD-SP KisakCOD-MP kisakcod_sp_engine kisakcod_mp_engine)
     if(TARGET ${app_target})
-        target_sources(${app_target} PRIVATE app/touch_controls.mm app/client_patch.mm app/TouchControls.LICENSE)
+        target_sources(${app_target} PRIVATE app/touch_controls.mm app/touch_editor.mm app/touch_layout.mm app/client_patch.mm app/TouchControls.LICENSE)
         target_link_libraries(${app_target} PRIVATE "-framework CoreGraphics")
         set_source_files_properties(app/TouchControls.LICENSE PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
     endif()

@@ -2,6 +2,7 @@
 // XeniOS/ReXGlue overlay. Copyright 2026 Ben Vanik and MC360-Recomp contributors.
 // BSD-3-Clause; see TouchControls.LICENSE.
 #import "touch_controls.h"
+#import "touch_layout.h"
 #import <QuartzCore/QuartzCore.h>
 #include "../input/TouchControls.h"
 
@@ -9,7 +10,10 @@
     kisak::touch::State _input;
     NSMutableArray<UIView *> *_shells;
     UIView *_knob;
+    UIButton *_editButton;
     BOOL _available;
+    BOOL _editing;
+    BOOL _showsEditButton;
     int _context;
 }
 - (instancetype)initWithFrame:(CGRect)frame {
@@ -17,6 +21,7 @@
     self.multipleTouchEnabled=YES;
     self.backgroundColor=UIColor.clearColor;
     self.autoresizingMask=UIViewAutoresizingFlexibleWidth|UIViewAutoresizingFlexibleHeight;
+    _showsEditButton=YES;
     _shells=[NSMutableArray array];
     for (const auto &control:kisak::touch::controls) {
         UIView *shell=[UIView new];
@@ -48,14 +53,67 @@
     _knob.layer.borderWidth=1.5;
     _knob.layer.borderColor=[UIColor colorWithWhite:1 alpha:.72].CGColor;
     [self addSubview:_knob];self.hidden=YES;
+    // Gear button: opens the in-app controls editor. Top-left is free of
+    // game buttons; as a subview it wins hit-testing over the look zone.
+    _editButton=[UIButton buttonWithType:UIButtonTypeSystem];
+    [_editButton setImage:[UIImage systemImageNamed:@"gearshape"] forState:UIControlStateNormal];
+    _editButton.tintColor=[UIColor colorWithWhite:1 alpha:.75];
+    _editButton.backgroundColor=[UIColor colorWithWhite:0 alpha:.20];
+    _editButton.accessibilityLabel=@"Edit controls";
+    [_editButton addTarget:self action:@selector(editTapped) forControlEvents:UIControlEventTouchUpInside];
+    [self addSubview:_editButton];
+    [self applySavedLayout];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(applySavedLayout)
+                                               name:KISTouchLayoutDidChangeNotification object:nil];
     return self;
 }
-- (void)layoutSubviews {
-    [super layoutSubviews];
-    const UIEdgeInsets insets=self.safeAreaInsets;
-    CGRect safe=UIEdgeInsetsInsetRect(self.bounds,insets);
-    safe=CGRectInset(safe,4,4);
-    _input.SetBounds({float(safe.origin.x),float(safe.origin.y),float(safe.size.width),float(safe.size.height)});
+- (void)dealloc {
+    [NSNotificationCenter.defaultCenter removeObserver:self];
+}
+- (void)editTapped {
+    if (self.editRequested) self.editRequested();
+}
+- (void)setEditing:(BOOL)editing {
+    if (_editing==editing) return;
+    _editing=editing;
+    _input.SetEditing(editing);
+    _editButton.hidden=editing || !_showsEditButton;
+    [self refreshVisuals];
+}
+- (BOOL)editing { return _editing; }
+- (void)setShowsEditButton:(BOOL)showsEditButton {
+    _showsEditButton=showsEditButton;
+    _editButton.hidden=!showsEditButton;
+    [self setNeedsLayout];
+}
+- (BOOL)showsEditButton { return _showsEditButton; }
+- (NSInteger)selectedControl { return _input.Selected(); }
+- (void)setLayout:(const kisak::touch::Control *)items count:(size_t)n {
+    _input.SetLayout(items,n);
+    [self refreshFrames];
+}
+- (void)getLayout:(kisak::touch::Control *)out count:(size_t)n {
+    if (!out) return;
+    const auto &layout=_input.Layout();
+    const size_t m=std::min(n,kisak::touch::count);
+    for (size_t i=0;i<m;++i) out[i]=layout[i];
+}
+- (void)setSelectedControlSize:(float)factor {
+    const int sel=_input.Selected();
+    if (sel<0) return;
+    const kisak::touch::Control &def=kisak::touch::controls[sel];
+    _input.SetControlSize((size_t)sel,def.normalized.w*factor,def.normalized.h*factor);
+    [self refreshFrames];
+}
+- (void)applySavedLayout {
+    kisak::touch::Control items[kisak::touch::count];
+    KISTouchLayoutLoad(items,kisak::touch::count);
+    _input.SetLayout(items,kisak::touch::count);
+    [self refreshFrames];
+}
+- (void)refreshFrames {
+    CGRect area=UIEdgeInsetsInsetRect(self.bounds,self.safeAreaInsets);
+    area=CGRectInset(area,4,4);
     for (size_t i=0;i<kisak::touch::count;++i) {
         const auto frame=_input.Frame(i);UIView *shell=_shells[i];
         shell.frame=CGRectMake(frame.x,frame.y,frame.w,frame.h);
@@ -68,6 +126,22 @@
                 [shell viewWithTag:101+n].frame=CGRectMake(centers[n].x-size/2,centers[n].y-size/2,size,size);
         }
     }
+    if (_showsEditButton && !_editing) {
+        const CGFloat size=40;
+        _editButton.frame=CGRectMake(area.origin.x+8,area.origin.y+8,size,size);
+        _editButton.layer.cornerRadius=size/2;
+        _editButton.hidden=NO;
+    } else {
+        _editButton.hidden=YES;
+    }
+}
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    const UIEdgeInsets insets=self.safeAreaInsets;
+    CGRect safe=UIEdgeInsetsInsetRect(self.bounds,insets);
+    safe=CGRectInset(safe,4,4);
+    _input.SetBounds({float(safe.origin.x),float(safe.origin.y),float(safe.size.width),float(safe.size.height)});
+    [self refreshFrames];
     [self refreshVisuals];
     if(self.inputChanged)self.inputChanged();
 }
@@ -79,6 +153,7 @@
     [self refreshVisuals];
 }
 - (void)refreshVisuals {
+    [self refreshFrames];
     const double now=CACurrentMediaTime();
     for(size_t i=0;i<kisak::touch::count;++i) {
         UIView *shell=_shells[i];const auto &control=kisak::touch::controls[i];
@@ -100,6 +175,15 @@
     (void)event;
     return !self.hidden && _input.Hit({float(point.x),float(point.y)})!=-2;
 }
+// The gear must stay tappable in menus too, where pointInside returns NO for
+// background taps (they pass through to the engine's menu). Check it first.
+- (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
+    if (!_editButton.hidden) {
+        CGPoint p=[self convertPoint:point toView:_editButton];
+        if ([_editButton pointInside:p withEvent:event]) return _editButton;
+    }
+    return [super hitTest:point withEvent:event];
+}
 - (void)touchesBegan:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
     (void)event;
     for(UITouch *touch in touches) {
@@ -114,7 +198,7 @@
         const CGPoint p=[touch locationInView:self];
         _input.Move(reinterpret_cast<uintptr_t>((__bridge void*)touch),{float(p.x),float(p.y)});
     }
-    if(self.inputChanged)self.inputChanged();
+    [self refreshVisuals];if(self.inputChanged)self.inputChanged();
 }
 - (void)touchesEnded:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
     (void)event;

@@ -161,6 +161,19 @@ void LoadLayout() {
         if (commands[button])
             Com_Printf(CON_CHANNEL_SYSTEM, "Controller: %s -> %s\n", fallbackLabels[button], commands[button]);
 }
+
+void KisakApple_SetButtonConfig(const char *name)
+{
+    if (name && *name)
+        Dvar_SetString(buttonConfig, name);
+}
+
+const char *KisakApple_ControllerCommandForButton(int button)
+{
+    if (button < 0 || button >= Count)
+        return "";
+    return commands[button] ? commands[button] : "";
+}
 const char *fallbackLabels[] = {
     "A", "B", "X", "Y", "LB", "RB", "LT", "RT", "LS", "RS", "START", "BACK", "D-Pad Up", "D-Pad Down", "D-Pad Left", "D-Pad Right"
 };

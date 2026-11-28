@@ -1,0 +1,55 @@
+# Build the combined COD4iOS app as an unsigned IPA on GitHub's macOS runner.
+# Uses the repo's own documented build commands (README "Build from source"):
+#   bash tools/configure-ios.sh
+#   xcodebuild ... -target KisakCOD-Combined ... CODE_SIGNING_ALLOWED=NO build
+#   python3 tools/package-public-playtest.py ... -> COD4iOS-playtest-unsigned.ipa
+name: Build iOS (unsigned IPA)
+
+on:
+  push:
+    branches: [controls-editor]
+  workflow_dispatch:
+
+jobs:
+  build-ios:
+    runs-on: macos-26
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Select newest Xcode
+        run: |
+          echo "Installed Xcodes:"
+          ls -d /Applications/Xcode*.app 2>/dev/null || true
+          NEWEST="$(ls -d /Applications/Xcode*.app 2>/dev/null | sort -V | tail -1)"
+          if [ -n "$NEWEST" ]; then
+            sudo xcode-select -s "$NEWEST"
+            echo "Selected: $NEWEST"
+          fi
+          xcodebuild -version
+          cmake --version | head -1
+          python3 --version
+
+      - name: Configure (repo script)
+        run: bash tools/configure-ios.sh
+
+      - name: Build unsigned IPA target
+        run: |
+          xcodebuild -project build/ios/xcode-engine/KisakCOD.xcodeproj \
+            -target KisakCOD-Combined -configuration Release -sdk iphoneos \
+            -jobs 1 CODE_SIGNING_ALLOWED=NO build
+
+      - name: Package unsigned IPA (repo script)
+        run: |
+          python3 tools/package-public-playtest.py \
+            --app build/ios/xcode-engine/ports/ios/Release-iphoneos/KisakCOD.app \
+            --source-root "$PWD" \
+            --output release/public
+          ls -la release/public
+
+      - name: Upload unsigned IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: COD4iOS-controls-editor-unsigned
+          path: release/public/*.ipa
+          if-no-files-found: error

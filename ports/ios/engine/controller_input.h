@@ -71,5 +71,11 @@ void KisakApple_ControllerFrame();
 void KisakApple_ControllerMove(usercmd_s *cmd, float seconds);
 bool KisakApple_ControllerBinding(const char *command, char *label, unsigned capacity);
 
+// Editor support: switch the active button layout (the engine reloads it on
+// its next frame; see LoadLayout) and read the command currently bound to a
+// controller button ("" when the button does nothing).
+void KisakApple_SetButtonConfig(const char *name);
+const char *KisakApple_ControllerCommandForButton(int button);
+
 // UI reads an atomic context: 0 menus, 1 gameplay, 2 cinematic.
 int KisakApple_ControllerTouchContext();
